@@ -3,16 +3,12 @@
 
 // ====================================================================
 // Konfigurasi Pin Perancangan Sistem Smart Lamp Berbasis ESP32
-// Menggunakan Sensor Suara & Sensor DHT22 (Sesuai Ceklis Praktikum)
+// Menggunakan Sensor Suara KY-038, LED, dan Pushbutton
 // ====================================================================
 
 // --- Sensor Suara (KY-038) ---
 #define PIN_SOUND_DO       27   // Digital Output sensor suara (deteksi tepukan)
 #define PIN_SOUND_AO       34   // Analog Output sensor suara (tingkat kebisingan)
-
-// --- Sensor Suhu & Kelembaban (DHT22) - Ceklis 2 ---
-#define PIN_DHT            15   // Pin data DHT22
-#define DHTTYPE            DHT22
 
 // --- Aktuator & Indikator LED ---
 #define PIN_LAMP           26   // LED Lampu Utama (Kuning)

@@ -18,13 +18,6 @@
       "attrs": {}
     },
     {
-      "type": "wokwi-dht22",
-      "id": "dht1",
-      "top": 90,
-      "left": -220,
-      "attrs": {}
-    },
-    {
       "type": "wokwi-led",
       "id": "ledLamp",
       "top": -120,
@@ -92,9 +85,6 @@
     [ "mic1:GND", "esp:GND.1", "black", [ "h0" ] ],
     [ "mic1:AO", "esp:34", "orange", [ "h0" ] ],
     [ "mic1:DO", "esp:27", "purple", [ "h0" ] ],
-    [ "dht1:VCC", "esp:3V3", "red", [ "h0" ] ],
-    [ "dht1:GND", "esp:GND.1", "black", [ "h0" ] ],
-    [ "dht1:SDA", "esp:15", "blue", [ "h0" ] ],
     [ "esp:26", "r1:1", "gold", [ "h0" ] ],
     [ "r1:2", "ledLamp:A", "gold", [ "h0" ] ],
     [ "ledLamp:C", "esp:GND.2", "black", [ "h0" ] ],

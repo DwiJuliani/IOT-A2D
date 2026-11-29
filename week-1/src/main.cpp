@@ -1,40 +1,45 @@
 /**
  * Perancangan Sistem Smart Lamp Berbasis ESP32 Menggunakan Sensor Suara
- * Terintegrasi Sensor DHT22, LED, dan Pushbutton
+ * Terintegrasi LED dan Pushbutton
  * 
  * Program Studi S1 Informatika, Fakultas Teknik, Universitas Bengkulu
  * Laboratorium Jaringan Komputer & Sistem Tertanam
  */
 
 #include <Arduino.h>
-#include <DHT.h>
 #include <ArduinoJson.h>
 #include "config.h"
 
-// Inisialisasi Objek Sensor DHT22
-DHT dht(PIN_DHT, DHTTYPE);
-
 // Status Lampu & LED
 bool lampOn = false;
-unsigned long statusOffTime = 0;
+bool statusLedActive = false;
+unsigned long statusStartTime = 0;
 
 // Logika Deteksi Tepukan (Double Clap)
 int clapCount = 0;
 unsigned long firstClapTime = 0;
 unsigned long lastClapTime = 0;
 
-// Tracking State Independen untuk Tombol CLAP (Pin 13)
-int lastClapBtnState = HIGH;
-unsigned long lastClapBtnDebounce = 0;
+// Struktur Debounce Independen untuk Tombol Aktif-LOW
+struct DebouncedButton {
+  uint8_t pin;
+  int stableState;
+  unsigned long lastEdgeTime;
+  unsigned long debounceMs;
+};
+
+// Tombol CLAP (Pin 13) dan Tombol Manual / Mode Darurat (Pin 14)
+DebouncedButton clapButton = {PIN_CLAP_SIM, HIGH, 0, BUTTON_DEBOUNCE};
+DebouncedButton manualButton = {PIN_BUTTON, HIGH, 0, BUTTON_DEBOUNCE};
+bool isEmergencyMode = false;
+
+// Mode Demonstrasi Blocking vs Non-Blocking (Ceklis 3)
+// Default: false (Non-Blocking dengan millis())
+bool isBlockingMode = false;
 
 // Tracking State Independen untuk Sensor Suara DO (Pin 27)
 int lastMicState = LOW;
 unsigned long lastMicDebounce = 0;
-
-// Status Tombol Manual / Mode Darurat (Pin 14)
-bool isEmergencyMode = false;
-int lastManualBtnState = HIGH;
-unsigned long lastManualBtnDebounce = 0;
 
 // Variabel Waktu Telemetri (Non-Blocking)
 unsigned long previousTelemetryMillis = 0;
@@ -66,7 +71,18 @@ void setLamp(bool state, const char *triggerSource) {
  */
 void flashStatus() {
   digitalWrite(PIN_STATUS, HIGH);
-  statusOffTime = millis() + STATUS_BLINK_MS;
+  statusLedActive = true;
+  statusStartTime = millis();
+}
+
+/**
+ * Mematikan LED indikator status hijau setelah durasi kedip selesai
+ */
+void updateStatusLed() {
+  if (statusLedActive && (millis() - statusStartTime >= STATUS_BLINK_MS)) {
+    digitalWrite(PIN_STATUS, LOW);
+    statusLedActive = false;
+  }
 }
 
 /**
@@ -75,12 +91,19 @@ void flashStatus() {
  */
 void registerClap(const char *source) {
   unsigned long now = millis();
-  flashStatus(); // LED hijau langsung menyala
 
   // Jika tepukan sebelumnya sudah melewati batas jendela waktu, reset
   if (clapCount > 0 && (now - firstClapTime > CLAP_WINDOW_MS)) {
     clapCount = 0;
   }
+
+  // Abaikan trigger ganda yang terlalu rapat (< CLAP_DEBOUNCE_MS) dari tepukan ke-1
+  if (clapCount > 0 && (now - lastClapTime < CLAP_DEBOUNCE_MS)) {
+    return;
+  }
+
+  lastClapTime = now;
+  flashStatus(); // LED hijau langsung menyala
 
   clapCount++;
 
@@ -112,19 +135,31 @@ void registerClap(const char *source) {
 }
 
 /**
+ * Membaca tombol aktif-LOW dengan debounce pada kedua sisi transisi (tekan & lepas)
+ * agar pantulan mekanik saat dilepas (release bounce) tidak memicu deteksi ganda.
+ */
+bool isButtonPressed(DebouncedButton &btn) {
+  int reading = digitalRead(btn.pin);
+  unsigned long now = millis();
+
+  if (reading != btn.stableState && (now - btn.lastEdgeTime >= btn.debounceMs)) {
+    btn.lastEdgeTime = now;
+    btn.stableState = reading;
+    if (btn.stableState == LOW) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Penanganan Tombol Simulasi Tepukan (CLAP Button Merah di GPIO 13)
  * Menggunakan deteksi tepi independen (bebas dari pengaruh pin sensor suara)
  */
 void handleClapButton() {
-  int reading = digitalRead(PIN_CLAP_SIM);
-
-  // Deteksi transisi dari HIGH (lepas) ke LOW (ditekan)
-  if (reading == LOW && lastClapBtnState == HIGH &&
-      (millis() - lastClapBtnDebounce > CLAP_DEBOUNCE_MS)) {
-    lastClapBtnDebounce = millis();
+  if (isButtonPressed(clapButton)) {
     registerClap("tombol_clap_merah");
   }
-  lastClapBtnState = reading;
 }
 
 /**
@@ -132,14 +167,15 @@ void handleClapButton() {
  */
 void handleMicrophoneDO() {
   int reading = digitalRead(PIN_SOUND_DO);
+  unsigned long now = millis();
 
-  // Deteksi transisi suara
-  if (reading != lastMicState) {
-    if (reading == HIGH && (millis() - lastMicDebounce > CLAP_DEBOUNCE_MS)) {
-      lastMicDebounce = millis();
+  // Terapkan debounce pada kedua transisi agar pantulan turun tidak memicu ulang
+  if (reading != lastMicState && (now - lastMicDebounce >= CLAP_DEBOUNCE_MS)) {
+    lastMicDebounce = now;
+    lastMicState = reading;
+    if (lastMicState == HIGH) {
       registerClap("sensor_suara_DO");
     }
-    lastMicState = reading;
   }
 }
 
@@ -160,12 +196,7 @@ void handleClapTimeout() {
  * - Berfungsi sebagai saklar manual lampu
  */
 void handleManualButton() {
-  int reading = digitalRead(PIN_BUTTON);
-
-  if (reading == LOW && lastManualBtnState == HIGH &&
-      (millis() - lastManualBtnDebounce > BUTTON_DEBOUNCE)) {
-    lastManualBtnDebounce = millis();
-
+  if (isButtonPressed(manualButton)) {
     // Toggle mode interval (Soal C6)
     isEmergencyMode = !isEmergencyMode;
     telemetryInterval = isEmergencyMode ? INTERVAL_CEPAT : INTERVAL_NORMAL;
@@ -183,7 +214,6 @@ void handleManualButton() {
     serializeJson(btnDoc, Serial);
     Serial.println();
   }
-  lastManualBtnState = reading;
 }
 
 /**
@@ -191,25 +221,93 @@ void handleManualButton() {
  * Memenuhi Ceklis 2 & Soal C5
  */
 void sendPeriodicTelemetry() {
-  float suhu = dht.readTemperature();
-  float kelembaban = dht.readHumidity();
   int soundLevel = analogRead(PIN_SOUND_AO);
-
-  if (isnan(suhu)) suhu = 0.0;
-  if (isnan(kelembaban)) kelembaban = 0.0;
 
   JsonDocument doc;
   doc["system"] = "SmartLamp_ESP32";
   doc["lamp_status"] = lampOn ? "ON" : "OFF";
-  doc["suhu"] = serialized(String(suhu, 2));
-  doc["kelembaban"] = serialized(String(kelembaban, 2));
   doc["sound_level"] = soundLevel;
   doc["mode"] = isEmergencyMode ? "DARURAT" : "NORMAL";
+  doc["execution_mode"] = isBlockingMode ? "BLOCKING" : "NON-BLOCKING";
   doc["interval_ms"] = telemetryInterval;
   doc["uptime_ms"] = millis();
 
   serializeJson(doc, Serial);
   Serial.println();
+}
+
+/**
+ * Mengganti mode eksekusi antara Blocking (delay) dan Non-Blocking (millis)
+ * untuk demonstrasi Ceklis 3 di Serial Monitor.
+ */
+void setExecutionMode(bool blocking) {
+  isBlockingMode = blocking;
+  previousTelemetryMillis = millis();
+
+  Serial.println("==================================================");
+  Serial.printf(">> [EXECUTION MODE] Beralih ke: %s\n",
+                isBlockingMode ? "BLOCKING (delay)" : "NON-BLOCKING (millis)");
+  if (isBlockingMode) {
+    Serial.println("   PERHATIAN: CPU diblokir delay() selama interval telemetri.");
+    Serial.println("   Tekan tombol saat jeda -> respons akan macet/terlewat.");
+  } else {
+    Serial.println("   CPU berjalan bebas dengan millis() -> tombol responsif seketika.");
+  }
+  Serial.println("==================================================");
+
+  JsonDocument modeDoc;
+  modeDoc["event"] = "execution_mode_changed";
+  modeDoc["execution_mode"] = isBlockingMode ? "BLOCKING" : "NON-BLOCKING";
+  modeDoc["interval_ms"] = telemetryInterval;
+  serializeJson(modeDoc, Serial);
+  Serial.println();
+}
+
+/**
+ * Memproses perintah teks dari Serial Monitor:
+ * - 'B' atau 'blocking'     -> Aktifkan mode BLOCKING (Ceklis 3)
+ * - 'N' atau 'nonblocking'  -> Aktifkan mode NON-BLOCKING (Default)
+ */
+void processSerialCommand(String cmd) {
+  cmd.trim();
+  cmd.toLowerCase();
+  if (cmd.length() == 0) return;
+
+  if (cmd == "b" || cmd == "blocking") {
+    setExecutionMode(true);
+  } else if (cmd == "n" || cmd == "nonblocking" || cmd == "non-blocking") {
+    setExecutionMode(false);
+  } else if (cmd == "h" || cmd == "help" || cmd == "?") {
+    Serial.println(">> [PERINTAH SERIAL] Ketik 'B' (Blocking) atau 'N' (Non-Blocking).");
+  }
+}
+
+void handleSerialCommand() {
+  static char cmdBuf[24];
+  static uint8_t cmdLen = 0;
+  static unsigned long lastCharTime = 0;
+
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    lastCharTime = millis();
+
+    if (c == '\n' || c == '\r') {
+      if (cmdLen > 0) {
+        cmdBuf[cmdLen] = '\0';
+        processSerialCommand(String(cmdBuf));
+        cmdLen = 0;
+      }
+    } else if (cmdLen < sizeof(cmdBuf) - 1) {
+      cmdBuf[cmdLen++] = c;
+    }
+  }
+
+  // Dukungan apabila pengirim tidak menyertakan karakter newline
+  if (cmdLen > 0 && (millis() - lastCharTime >= 50)) {
+    cmdBuf[cmdLen] = '\0';
+    processSerialCommand(String(cmdBuf));
+    cmdLen = 0;
+  }
 }
 
 void setup() {
@@ -226,38 +324,35 @@ void setup() {
   digitalWrite(PIN_LAMP, LOW);
   digitalWrite(PIN_STATUS, LOW);
 
-  // Inisialisasi sensor suhu & kelembaban DHT22
-  dht.begin();
-
   Serial.println("==========================================================");
   Serial.println(" Perancangan Sistem Smart Lamp Berbasis ESP32 (Sensor Suara)");
-  Serial.println(" Terintegrasi: Sensor Suara + DHT22 + LED Lampu + Tombol");
+  Serial.println(" Terintegrasi: Sensor Suara KY-038 + LED Lampu + Tombol");
   Serial.println(" 1. Klik tombol merah 'CLAP' 2 KALI CEPAT untuk nyalakan lampu.");
   Serial.println(" 2. Klik tombol biru untuk saklar manual & ubah interval (C6).");
+  Serial.println(" 3. Ketik 'B' (Blocking) / 'N' (Non-Blocking) di Serial (Ceklis 3).");
   Serial.println(" Output Telemetri: JSON Valid (ArduinoJson)");
   Serial.println("==========================================================");
 }
 
 void loop() {
-  // 1. Tangani tombol CLAP merah secara responsif
+  // 0. Periksa perintah pergantian mode eksekusi dari Serial Monitor
+  handleSerialCommand();
+
+  // 1. Tangani input tombol & sensor
   handleClapButton();
-
-  // 2. Tangani sensor suara DO
   handleMicrophoneDO();
-
-  // 3. Tangani batas waktu tepukan tunggal
   handleClapTimeout();
-
-  // 4. Tangani tombol manual biru
   handleManualButton();
+  updateStatusLed();
 
-  // 5. Matikan LED indikator status hijau setelah durasi kedip selesai
-  if (statusOffTime && millis() >= statusOffTime) {
-    digitalWrite(PIN_STATUS, LOW);
-    statusOffTime = 0;
+  // Mode Demonstrasi BLOCKING (Ceklis 3): menggunakan delay() yang memblokir CPU
+  if (isBlockingMode) {
+    sendPeriodicTelemetry();
+    delay(telemetryInterval);
+    return;
   }
 
-  // 6. Kirim telemetri periodik secara non-blocking (millis())
+  // Mode NON-BLOCKING (Default): mengirim telemetri periodik menggunakan millis()
   unsigned long currentMillis = millis();
   if (currentMillis - previousTelemetryMillis >= telemetryInterval) {
     previousTelemetryMillis = currentMillis;
