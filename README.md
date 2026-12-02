@@ -14,6 +14,7 @@ Repositori ini berisi rangkaian proyek praktikum Internet of Things (IoT) berbas
 | 1 | **Dwi Juliani** | `G1A024084` |
 | 2 | **Adiva Luthfiyyah Yulian** | `G1A024110` |
 | 3 | **Agief Vemas A** | `G1A024037` |
+| 4 | **Muhammad Jaka** | `G1A023042` |
 
 ---
 
