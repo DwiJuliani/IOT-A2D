@@ -1,0 +1,60 @@
+{
+  "folders": [
+    {
+      "name": "00 - Root Repo (IOT-A2D)",
+      "path": "."
+    },
+    {
+      "name": "Week 1 - Smart Lamp (ESP32)",
+      "path": "week-1"
+    },
+    {
+      "name": "Week 2 - Irigasi Cerdas (ESP32)",
+      "path": "week-2"
+    },
+    {
+      "name": "Week 3 - I2C OLED & Deep Sleep (ESP32)",
+      "path": "week-3"
+    },
+    {
+      "name": "Week 4 - ESP32 Serial Sender",
+      "path": "week 4/esp32_sender_wokwi"
+    },
+    {
+      "name": "Week 4 - Edge Gateway & Docker",
+      "path": "week 4/lab03_minggu_04_edge_gateway"
+    },
+    {
+      "name": "Week 5 - ESP32 HTTP/WS Client",
+      "path": "week 5/esp32_http_ws_client"
+    },
+    {
+      "name": "Week 5 - FastAPI & Dashboard",
+      "path": "week 5"
+    },
+    {
+      "name": "Week 6 - ESP32 MQTT Irrigation",
+      "path": "week 6/esp32_mqtt_irrigation"
+    },
+    {
+      "name": "Week 6 - Mosquitto & Experiments",
+      "path": "week 6"
+    },
+    {
+      "name": "Week 7 - CoAP aiocoap & tc netem",
+      "path": "week 7"
+    }
+  ],
+  "settings": {
+    "platformio-ide.activateProjectOnTextEditorChange": true,
+    "platformio-ide.useBuiltinPIOCore": true,
+    "python.defaultInterpreterPath": "${env:LOCALAPPDATA}\\Programs\\Python\\Python314\\python.exe"
+  },
+  "extensions": {
+    "recommendations": [
+      "platformio.platformio-ide",
+      "wokwi.wokwi-vscode",
+      "ms-python.python"
+    ]
+  }
+}

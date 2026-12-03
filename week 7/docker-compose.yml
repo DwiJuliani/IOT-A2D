@@ -1,0 +1,56 @@
+name: lab5_coap_netem
+
+services:
+  coap-server:
+    build:
+      context: ./coap_server
+      dockerfile: Dockerfile
+    container_name: lab5-coap-server
+    restart: unless-stopped
+    ports:
+      - "5683:5683/udp"
+    environment:
+      COAP_HOST: "0.0.0.0"
+      COAP_PORT: "5683"
+      OBSERVE_INTERVAL_S: "2.0"
+
+  http-server:
+    build:
+      context: ./http_server
+      dockerfile: Dockerfile
+    container_name: lab5-http-server
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+
+  mqtt-broker:
+    image: eclipse-mosquitto:2.0
+    container_name: lab5-mqtt-broker
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mqtt_broker/mosquitto.conf:/mosquitto/config/mosquitto.conf
+
+  benchmark-runner:
+    build:
+      context: ./benchmark_runner
+      dockerfile: Dockerfile
+    container_name: lab5-benchmark-runner
+    restart: unless-stopped
+    depends_on:
+      - coap-server
+      - http-server
+      - mqtt-broker
+    cap_add:
+      - NET_ADMIN
+    environment:
+      COAP_HOST: coap-server
+      COAP_PORT: "5683"
+      HTTP_HOST: http-server
+      HTTP_PORT: "8000"
+      MQTT_HOST: mqtt-broker
+      MQTT_PORT: "1883"
+      NETEM_IFACE: eth0
+    volumes:
+      - ./results:/app/results

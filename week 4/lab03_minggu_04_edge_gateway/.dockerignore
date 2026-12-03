@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+data/
+*.db
+*.cbor
+telemetry_pb2.py

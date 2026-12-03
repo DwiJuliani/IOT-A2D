@@ -1,0 +1,5 @@
+{
+  "platformio-ide.activateProjectOnTextEditorChange": true,
+  "platformio-ide.useBuiltinPIOCore": true,
+  "python.defaultInterpreterPath": "${env:LOCALAPPDATA}\\Programs\\Python\\Python314\\python.exe"
+}

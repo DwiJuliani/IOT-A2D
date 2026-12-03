@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "author": "Kelompok A2D - IoT FT UNIB",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_soil",
+      "top": -110,
+      "left": -130,
+      "attrs": { "label": "Kelembaban Tanah (GPIO 34)" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_irigasi",
+      "top": -80,
+      "left": 220,
+      "attrs": { "color": "green", "label": "LED Irigasi (GPIO 4)" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_alert",
+      "top": 100,
+      "left": 220,
+      "attrs": { "color": "red", "label": "Watchdog Alert (GPIO 18)" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_mode",
+      "top": 150,
+      "left": -120,
+      "attrs": { "label": "Mode AUTO / Reset" }
+    },
+    { "type": "wokwi-resistor", "id": "r1", "top": -40, "left": 150, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 130, "left": 150, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "pot_soil:VCC", "esp:3V3", "red", [] ],
+    [ "pot_soil:GND", "esp:GND.2", "black", [] ],
+    [ "pot_soil:SIG", "esp:34", "green", [] ],
+    [ "esp:4", "r1:1", "green", [] ],
+    [ "r1:2", "led_irigasi:A", "green", [] ],
+    [ "led_irigasi:C", "esp:GND.2", "black", [] ],
+    [ "esp:18", "r2:1", "red", [] ],
+    [ "r2:2", "led_alert:A", "red", [] ],
+    [ "led_alert:C", "esp:GND.2", "black", [] ],
+    [ "esp:26", "btn_mode:2.l", "purple", [] ],
+    [ "btn_mode:1.l", "esp:GND.2", "black", [] ]
+  ],
+  "dependencies": {}
+}

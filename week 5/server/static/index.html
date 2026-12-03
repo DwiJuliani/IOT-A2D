@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Lab-3 Dashboard — HTTP/REST &amp; WebSocket Full-Duplex</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #121c30;
+      --border: #233354;
+      --text: #e6eefc;
+      --muted: #93a4c4;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .nav-links { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .pill.ok { border-color: var(--ok); color: var(--ok); }
+    .pill.danger { border-color: var(--danger); color: var(--danger); }
+    .pill.warn { border-color: var(--warn); color: var(--warn); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .label { color: var(--muted); font-size: 0.82rem; margin-bottom: 6px; }
+    .value { font-size: 1.65rem; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+    .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+    button {
+      flex: 1;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-on { background: var(--ok); color: #052e16; }
+    .btn-off { background: var(--danger); color: #fff; }
+    .log-box {
+      background: #070c16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      height: 310px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+    .log-entry { border-bottom: 1px dashed #1a2640; padding: 4px 0; }
+    .tag-push { color: #38bdf8; font-weight: 700; }
+    .tag-ack { color: #22c55e; font-weight: 700; }
+    .tag-guard { color: #ef4444; font-weight: 700; }
+    .tag-data { color: #a78bfa; font-weight: 700; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 0.86rem;
+    }
+    .stat-item {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Dashboard IoT Lab-3 — HTTP/REST &amp; WebSocket Full-Duplex</h1>
+        <div class="subtitle">Pembaruan real-time penuh melalui WebSocket (tanpa HTTP polling)</div>
+      </div>
+      <div class="nav-links">
+        <span id="wsBadge" class="pill warn">WS: Menghubungkan...</span>
+        <span id="guardBadge" class="pill ok">Auto-Flood Guard: AMAN</span>
+        <a class="pill" href="/docs" target="_blank">Swagger UI (/docs)</a>
+        <a class="pill" href="/api/v1/stats" target="_blank">Stats (/api/v1/stats)</a>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <div class="label">Suhu Lingkungan</div>
+        <div class="value" id="valTemp">-- °C</div>
+        <div class="sub" id="valNode">Node: menanti data</div>
+      </div>
+      <div class="card">
+        <div class="label">Kelembaban Udara</div>
+        <div class="value" id="valHum">-- %</div>
+        <div class="sub" id="valSoil">Kelembaban Tanah: -- %</div>
+      </div>
+      <div class="card">
+        <div class="label">Ketinggian Air (Flood Sensor)</div>
+        <div class="value" id="valWater">-- cm</div>
+        <div class="sub" id="valThreshold">Ambang Bahaya: ≥ 80.0 cm</div>
+      </div>
+      <div class="card">
+        <div class="label">Status Pompa Saat Ini</div>
+        <div class="value" id="valPump">OFF</div>
+        <div class="sub" id="valDevices">Device WS aktif: 0</div>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <h2 style="margin:0 0 8px 0;font-size:1.05rem;">Kendali Aktuator Pompa (Full-Duplex)</h2>
+        <div class="subtitle">Menekan tombol langsung mengirim frame WebSocket dan memicu <code>[WS-PUSH] + ACK</code> instan.</div>
+        <div class="btn-row">
+          <button id="btnOn" class="btn-on" onclick="sendPumpCommand('ON')">POMPA ON</button>
+          <button id="btnOff" class="btn-off" onclick="sendPumpCommand('OFF')">POMPA OFF</button>
+        </div>
+
+        <h3 style="margin:18px 0 6px 0;font-size:0.95rem;">Statistik Server (/api/v1/stats)</h3>
+        <div class="stats-grid">
+          <div class="stat-item">HTTP 201 Valid: <strong id="stat201">0</strong></div>
+          <div class="stat-item">HTTP 422 Invalid: <strong id="stat422">0</strong></div>
+          <div class="stat-item">[WS-PUSH] Terkirim: <strong id="statPush">0</strong></div>
+          <div class="stat-item">Device ACK: <strong id="statAck">0</strong></div>
+          <div class="stat-item">Flood Guard Trip: <strong id="statGuard">0</strong></div>
+          <div class="stat-item">Rata-rata Air: <strong id="statAvgWater">0 cm</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 8px 0;font-size:1.05rem;">Log Frame WebSocket &amp; Auto-Flood Guard</h2>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let ws = null;
+    const logBox = document.getElementById("logBox");
+
+    function appendLog(tagClass, tagText, message) {
+      const timeStr = new Date().toLocaleTimeString("id-ID", { hour12: false });
+      const row = document.createElement("div");
+      row.className = "log-entry";
+      row.innerHTML = `<span style="color:#64748b">[${timeStr}]</span> <span class="${tagClass}">${tagText}</span> ${message}`;
+      logBox.prepend(row);
+      while (logBox.children.length > 80) {
+        logBox.removeChild(logBox.lastChild);
+      }
+    }
+
+    function applyStats(stats) {
+      if (!stats) return;
+      document.getElementById("stat201").textContent = stats.valid_201_count;
+      document.getElementById("stat422").textContent = stats.rejected_422_count;
+      document.getElementById("statPush").textContent = stats.ws_push_count;
+      document.getElementById("statAck").textContent = stats.ws_ack_count;
+      document.getElementById("statGuard").textContent = stats.flood_guard.triggers;
+      document.getElementById("statAvgWater").textContent = `${stats.metrics.avg_water_level} cm`;
+      document.getElementById("valPump").textContent = stats.pump_state;
+      document.getElementById("valPump").style.color = stats.pump_state === "ON" ? "var(--ok)" : "var(--danger)";
+      document.getElementById("valDevices").textContent =
+        `Device WS aktif: ${stats.connected_devices.length} (${stats.connected_devices.join(", ") || "-"})`;
+      document.getElementById("valThreshold").textContent =
+        `Ambang Bahaya: ≥ ${stats.flood_guard.threshold_high_cm} cm`;
+
+      const guardBadge = document.getElementById("guardBadge");
+      const btnOn = document.getElementById("btnOn");
+      if (stats.flood_guard.active) {
+        guardBadge.className = "pill danger";
+        guardBadge.textContent = "Auto-Flood Guard: BAHAYA (Pompa Terkunci OFF)";
+        btnOn.disabled = true;
+      } else {
+        guardBadge.className = "pill ok";
+        guardBadge.textContent = "Auto-Flood Guard: AMAN";
+        btnOn.disabled = false;
+      }
+    }
+
+    function applyTelemetry(data) {
+      if (!data) return;
+      document.getElementById("valTemp").textContent = `${data.temp} °C`;
+      document.getElementById("valHum").textContent = `${data.hum} %`;
+      document.getElementById("valWater").textContent = `${data.water_level} cm`;
+      document.getElementById("valSoil").textContent = `Kelembaban Tanah: ${data.soil_moisture} %`;
+      document.getElementById("valNode").textContent = `Node: ${data.node_id}`;
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const url = `${proto}://${location.host}/ws/dashboard`;
+      ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        const badge = document.getElementById("wsBadge");
+        badge.className = "pill ok";
+        badge.textContent = "WS: Terhubung (HTTP 101)";
+        appendLog("tag-ack", "[WS-OPEN]", "Terhubung ke /ws/dashboard tanpa polling.");
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.stats) applyStats(msg.stats);
+
+        if (msg.type === "init") {
+          if (msg.recent && msg.recent.length > 0) {
+            applyTelemetry(msg.recent[msg.recent.length - 1]);
+          }
+        } else if (msg.type === "telemetry") {
+          applyTelemetry(msg.data);
+          appendLog(
+            "tag-data",
+            "[HTTP 201]",
+            `node=${msg.data.node_id} temp=${msg.data.temp}°C hum=${msg.data.hum}% water=${msg.data.water_level}cm`
+          );
+          if (msg.guard_event) {
+            appendLog("tag-guard", "[AUTO-FLOOD GUARD]", msg.guard_event);
+          }
+        } else if (msg.type === "ws_push_log") {
+          const targets = msg.delivered_to.length ? msg.delivered_to.join(", ") : "belum ada device WS";
+          appendLog(
+            "tag-push",
+            "[WS-PUSH]",
+            `cmd_id=${msg.cmd_id} command=${msg.command} source=${msg.source} -> (${targets})`
+          );
+        } else if (msg.type === "ws_ack") {
+          appendLog(
+            "tag-ack",
+            "[ACK]",
+            `node=${msg.node_id} cmd_id=${msg.cmd_id} pump_state=${msg.pump_state} (${msg.source})`
+          );
+        } else if (msg.type === "guard_blocked") {
+          appendLog("tag-guard", "[BLOCKED]", msg.message);
+        } else if (msg.type === "device_status") {
+          appendLog("tag-push", "[DEVICE]", `${msg.node_id} -> ${msg.status}`);
+        }
+      };
+
+      ws.onclose = () => {
+        const badge = document.getElementById("wsBadge");
+        badge.className = "pill danger";
+        badge.textContent = "WS: Terputus (Reconnect...)";
+        setTimeout(connectWebSocket, 2000);
+      };
+    }
+
+    function sendPumpCommand(command) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        appendLog("tag-guard", "[ERROR]", "WebSocket belum terhubung.");
+        return;
+      }
+      ws.send(JSON.stringify({ type: "pump_control", command }));
+    }
+
+    connectWebSocket();
+  </script>
+</body>
+</html>

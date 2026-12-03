@@ -3,3 +3,17 @@
 **/.vscode/c_cpp_properties.json
 **/.vscode/launch.json
 **/.vscode/ipch
+
+# Python & Virtual Environments
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated Runtime Data & Protobuf Compiled Artifacts
+*.db
+*.db-wal
+*.db-shm
+*.cbor
+telemetry_pb2.py
+week 4/lab03_minggu_04_edge_gateway/data/
